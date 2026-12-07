@@ -16,6 +16,7 @@
 
 import { ZERO_USAGE, addUsage } from '@cofold/agents';
 import type { AskQuestion, RunEvent, Usage } from '@cofold/agents';
+import { modelTurnError } from '@ahpd/sdk';
 import type { Bag } from '@ahpd/sdk';
 import { contributorOf, describe, intentionOf, toolCallPart, toolCompleteAction, toolInputOf, toolMetaOf, toolReadyAction, toolStartAction } from './tools.js';
 
@@ -124,9 +125,9 @@ const usageOf = (usage: Usage, model: string | undefined, cost?: number): Bag =>
 };
 
 /** The part that ends a turn which failed, in the shape `chat/error` carries. */
-const failurePart = (message: string): Bag => ({
+const failurePart = (message: string, providerError: unknown): Bag => ({
   kind: 'error',
-  error: { errorType: 'turnFailed', message },
+  error: modelTurnError(message, providerError),
 });
 
 /** One tool call as it is held between its proposal and its result. */
@@ -614,7 +615,7 @@ export function mapTurn(options: TurnMappingOptions): TurnMapping {
              * client draws; reporting it as complete would leave the failure
              * in the snapshot and nowhere on the stream.
              */
-            actions.push({ type: 'chat/error', turnId, duration, part: failurePart(outcome.error.message) });
+            actions.push({ type: 'chat/error', turnId, duration, part: failurePart(outcome.error.message, outcome.error) });
             return only(actions);
           }
           /*

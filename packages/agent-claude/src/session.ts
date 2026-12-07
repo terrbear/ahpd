@@ -1,3 +1,4 @@
+import { modelTurnError } from '@ahpd/sdk';
 import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1911,12 +1912,12 @@ export function createSession(options: ClaudeSessionOptions): Session {
    * `chat/responsePart` for the same thing is the failure printed twice. The
    * part is `{ kind, error }` and nothing else: `ErrorResponsePart` has no id.
    */
-  const failurePart = (why: string): Bag => ({
+  const failurePart = (why: string, providerError?: unknown): Bag => ({
     kind: 'error',
-    error: { errorType: 'turnFailed', message: why },
+    error: modelTurnError(why, providerError),
   });
-  const addFailure = (turn: Bag, why: string): Bag => {
-    const part = failurePart(why);
+  const addFailure = (turn: Bag, why: string, providerError?: unknown): Bag => {
+    const part = failurePart(why, providerError);
     (turn.responseParts as Bag[]).push(part);
     return part;
   };
@@ -3724,7 +3725,7 @@ export function createSession(options: ClaudeSessionOptions): Session {
               emit('chat', { type: 'chat/usage', turnId: turn.id, usage: total });
             }
             settleOpen(turn);
-            const part = wrong === undefined ? undefined : addFailure(turn, wrong);
+            const part = wrong === undefined ? undefined : addFailure(turn, wrong, message);
             turns.push(turn);
             active = undefined;
             ran = undefined;

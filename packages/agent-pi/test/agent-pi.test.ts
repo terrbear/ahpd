@@ -1794,7 +1794,7 @@ it('rebuilds a session it never watched from pi file, with the parts a live turn
     inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, model: 'anthropic/claude-opus-5', _meta: { cacheWriteTokens: 0 },
   });
   expect(turns?.[1]?.responseParts).toEqual([
-    { kind: 'error', error: { errorType: 'turnFailed', message: '429 rate limited' } },
+    { kind: 'error', error: { errorType: 'model_quota_exhausted', message: '429 rate limited', _meta: { statusCode: 429 } } },
   ]);
 
   // The same turn run live, as pi raises it, reads the same.

@@ -26,7 +26,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Status, idFor } from '@ahpd/sdk';
+import { Status, idFor, modelTurnError } from '@ahpd/sdk';
 import type { Bag, BoundTool, Chosen, MessageFrom, Ran, Session, Start, ToolEffects } from '@ahpd/sdk';
 import type { AgentSessionEvent, ToolCallEvent, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
@@ -471,7 +471,7 @@ export function piSession(
    * only the second means nothing more is coming, so the turn is closed on
    * the settle and this is called once.
    */
-  const finish = (ending: 'complete' | 'cancelled' | 'error', why?: string): void => {
+  const finish = (ending: 'complete' | 'cancelled' | 'error', why?: string, providerError?: unknown): void => {
     const turn = active;
     if (turn === undefined) return;
     const turnId = String(turn.id);
@@ -505,12 +505,10 @@ export function piSession(
     else {
       const message = why === undefined || why === '' ? 'pi did not answer' : why;
       failed = message;
-      emit('chat', {
-        type: 'chat/error',
-        turnId,
-        duration,
-        part: { kind: 'error', error: { errorType: 'turnFailed', message } },
-      });
+      const error = providerError === undefined ? { errorType: 'turnFailed', message } : modelTurnError(message, providerError);
+      const part = { kind: 'error', error };
+      (turn.responseParts as Bag[]).push(part);
+      emit('chat', { type: 'chat/error', turnId, duration, part });
     }
     touch();
     startNext();
@@ -614,7 +612,7 @@ export function piSession(
           emit('chat', { type: 'chat/usage', turnId: String(active.id), usage: spent });
         }
         if (cancelled) finish('cancelled');
-        else if (answered?.stopReason === 'error') finish('error', answered.errorMessage);
+        else if (answered?.stopReason === 'error') finish('error', answered.errorMessage, answered);
         else finish('complete');
         return;
       }
@@ -842,7 +840,7 @@ export function piSession(
          */
       }
       catch (error) {
-        finish('error', error instanceof Error ? error.message : String(error));
+        finish('error', error instanceof Error ? error.message : String(error), error);
       }
     })();
   };
