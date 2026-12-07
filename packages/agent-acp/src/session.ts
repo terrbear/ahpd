@@ -58,7 +58,7 @@ import type {
   WriteTextFileRequest,
   WriteTextFileResponse,
 } from '@agentclientprotocol/sdk';
-import { machineAsked, Status } from '@ahpd/sdk';
+import { machineAsked, modelTurnError, Status } from '@ahpd/sdk';
 import type { Bag, Chosen, ClientToolCall, MessageFrom, OpenedTerminal, Ran, Session, Spawn, Start, ToolsEndpoint } from '@ahpd/sdk';
 import { watchSession } from './catalog.js';
 import { connectAcp } from './connection.js';
@@ -947,7 +947,7 @@ export function acpSession(options: AcpOptions, start: Start, catalog?: AcpCatal
    * called a stop ends the turn complete. A connection that failed before a
    * stop reason arrived is an error, with the reason on the turn.
    */
-  const finish = (turnId: string, ending: 'complete' | 'cancelled' | 'error', why?: string): void => {
+  const finish = (turnId: string, ending: 'complete' | 'cancelled' | 'error', why?: string, providerError?: unknown): void => {
     const turn = active;
     if (turn === undefined || String(turn.id) !== turnId) return;
     if (ending !== 'complete') inputs.cancel(turnId);
@@ -985,12 +985,10 @@ export function acpSession(options: AcpOptions, start: Start, catalog?: AcpCatal
     else {
       const message = why === undefined || why === '' ? 'The ACP server did not answer' : why;
       failed = message;
-      emit('chat', {
-        type: 'chat/error',
-        turnId,
-        duration,
-        part: { kind: 'error', error: { errorType: 'turnFailed', message } },
-      });
+      const error = providerError === undefined ? { errorType: 'turnFailed', message } : modelTurnError(message, providerError);
+      const part = { kind: 'error', error };
+      (turn.responseParts as Bag[]).push(part);
+      emit('chat', { type: 'chat/error', turnId, duration, part });
     }
     touch();
     // Somebody stopping a turn is stopping this conversation; a queued message
@@ -1134,7 +1132,7 @@ export function acpSession(options: AcpOptions, start: Start, catalog?: AcpCatal
       inputs.cancel();
       try { await connection?.close(); }
       catch (error: unknown) { retirementFailure = new Error(`${provider}: ACP shutdown failed: ${messageOf(error)}`); }
-      finish(turnId, 'error', messageOf(why));
+      finish(turnId, 'error', messageOf(why), why);
     }
   };
 

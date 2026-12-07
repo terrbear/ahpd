@@ -12,6 +12,7 @@
 
 import type { AgentSessionEvent, SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
+import { modelTurnError } from '@ahpd/sdk';
 import type { Bag } from '@ahpd/sdk';
 import { mapEvent, readyRow, usageOf } from './mapping.js';
 import { loadPi } from './pi.js';
@@ -94,7 +95,7 @@ export function replayEntries(entries: readonly SessionEntry[]): Replayed {
         : answered.errorMessage;
       // The part `chat/error` carries, which a client that watched the turn
       // end holds on it.
-      watched.parts.push({ kind: 'error', error: { errorType: 'turnFailed', message } });
+      watched.parts.push({ kind: 'error', error: modelTurnError(message, answered) });
     }
     watched.state = failed ? 'error' : answered?.stopReason === 'aborted' ? 'cancelled' : 'complete';
     const duration = Date.parse(open.endedAt) - Date.parse(watched.startedAt);
